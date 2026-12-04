@@ -13,6 +13,8 @@ WHITE = (240, 235, 220)
 GOLD = (230, 190, 90)
 ROAD = (170, 150, 110)
 WATER = (65, 110, 145)
+BUTTON = (100, 90, 55)
+BUTTON_HOVER = (130, 115, 70)
 
 # 拠点の仮座標
 CASTLE_POSITIONS = {
@@ -25,7 +27,12 @@ CASTLE_POSITIONS = {
 }
 
 
-def run_game(castles, routes):
+def run_game(state):
+
+    # ゲーム状態からデータを取得
+    castles = state.castles
+    routes = state.routes
+
     pygame.init()
 
     screen = pygame.display.set_mode((WIDTH, HEIGHT))
@@ -40,6 +47,9 @@ def run_game(castles, routes):
     font = pygame.font.Font(font_path, 20)
     title_font = pygame.font.Font(font_path, 28)
 
+    # ターン進行ボタン
+    next_turn_button = pygame.Rect(800, 640, 280, 50)
+
     selected = None
     running = True
 
@@ -50,14 +60,26 @@ def run_game(castles, routes):
 
     while running:
 
+        # ========================================
         # 入力処理
+        # ========================================
+
         for event in pygame.event.get():
 
             if event.type == pygame.QUIT:
                 running = False
+                break
 
             elif event.type == pygame.MOUSEBUTTONDOWN:
+
                 if event.button == 1:
+
+                    # ターン進行ボタンの判定
+                    if next_turn_button.collidepoint(event.pos):
+                        state.advance_turn()
+                        continue
+
+                    # 拠点選択の判定
                     mouse_pos = pygame.Vector2(event.pos)
 
                     for castle_id, pos in CASTLE_POSITIONS.items():
@@ -67,7 +89,13 @@ def run_game(castles, routes):
                             selected = castle_id
                             break
 
-        # 背景
+        if not running:
+            break
+
+        # ========================================
+        # 地図の描画
+        # ========================================
+
         screen.fill(BACKGROUND)
 
         # 琵琶湖（仮の形状）
@@ -92,6 +120,7 @@ def run_game(castles, routes):
 
         # 経路の描画
         for route in routes:
+
             start = CASTLE_POSITIONS[route["from_castle_id"]]
             end = CASTLE_POSITIONS[route["to_castle_id"]]
 
@@ -114,7 +143,10 @@ def run_game(castles, routes):
                 screen, ROAD, False, points, 3
             )
 
+        # ========================================
         # 拠点の描画
+        # ========================================
+
         for castle_id, castle in castles.items():
 
             x, y = CASTLE_POSITIONS[castle_id]
@@ -133,21 +165,33 @@ def run_game(castles, routes):
                 screen, color, (x - 7, y - 7, 14, 14)
             )
 
-            draw_text(castle["name"], x - 35, y + 23, color)
+            draw_text(
+                castle["name"],
+                x - 35,
+                y + 23,
+                color
+            )
 
+        # ========================================
         # 右側の情報パネル
+        # ========================================
+
         pygame.draw.rect(
             screen, PANEL, (780, 0, 320, HEIGHT)
         )
 
         draw_text("京兆の混沌", 800, 25, GOLD, True)
-        draw_text("1527年1月", 800, 70)
+
+        # 現在の年月をゲーム状態から取得
+        draw_text(state.get_date(), 800, 70)
+
         draw_text("堺と桂川", 800, 100)
 
         pygame.draw.line(
             screen, ROAD, (800, 140), (1080, 140), 2
         )
 
+        # 選択中の拠点情報
         if selected is not None:
 
             castle = castles[selected]
@@ -162,7 +206,56 @@ def run_game(castles, routes):
         else:
             draw_text("拠点を選択してください", 800, 180)
 
-        draw_text("近江プロトタイプ Ver.0.1", 20, 710)
+        # ========================================
+        # ターン進行パネル
+        # ========================================
+
+        pygame.draw.line(
+            screen, ROAD, (800, 590), (1080, 590), 2
+        )
+
+        draw_text(f"現在のターン：{state.turn}", 800, 605)
+
+        # マウスがボタン上にある場合は色を変更
+        if next_turn_button.collidepoint(pygame.mouse.get_pos()):
+            button_color = BUTTON_HOVER
+        else:
+            button_color = BUTTON
+
+        # ボタンの背景
+        pygame.draw.rect(
+            screen,
+            button_color,
+            next_turn_button,
+            border_radius=5
+        )
+
+        # ボタンの枠線
+        pygame.draw.rect(
+            screen,
+            GOLD,
+            next_turn_button,
+            width=1,
+            border_radius=5
+        )
+
+        # ボタンの文字
+        button_text = font.render("ターン進行", True, GOLD)
+
+        button_text_rect = button_text.get_rect(
+            center=next_turn_button.center
+        )
+
+        screen.blit(button_text, button_text_rect)
+
+        draw_text("1ターン＝1か月", 800, 705)
+
+        # バージョン表示
+        draw_text("近江プロトタイプ Ver.0.2", 20, 710)
+
+        # ========================================
+        # 画面更新
+        # ========================================
 
         pygame.display.flip()
         clock.tick(FPS)

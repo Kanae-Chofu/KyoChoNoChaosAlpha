@@ -1,5 +1,6 @@
 from engine.data_loader import load_castles, load_routes
 from ui.game_screen import run_game
+from engine.game_state import GameState
 
 
 def print_world_data(castles, routes):
@@ -32,21 +33,29 @@ def print_world_data(castles, routes):
     print(f"経路数：{len(routes)}")
 
 
+
+
 def main():
-    # 初期データの読み込み
+    # 初期データ読み込み
     castles = load_castles()
     routes = load_routes()
 
-    # コンソールに初期データを表示
+    # 既存のコンソール表示
     print_world_data(castles, routes)
 
-    # ゲーム画面の起動
+    # ゲーム状態の初期化
+    state = GameState(castles, routes)
+
     print()
     print("ゲーム画面を起動します...")
-    run_game(castles, routes)
+
+    run_game(state)
 
     print("ゲームを終了しました。")
 
 
+
 if __name__ == "__main__":
     main()
+
+
