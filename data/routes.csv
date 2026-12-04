@@ -1,0 +1,7 @@
+route_id,from_castle_id,to_castle_id,route_type,distance
+omi_route_001,omi_001,omi_002,land,65
+omi_route_002,omi_001,omi_006,land,40
+omi_route_003,omi_002,omi_003,land,20
+omi_route_004,omi_003,omi_004,land,30
+omi_route_005,omi_004,omi_005,land,25
+omi_route_006,omi_006,omi_004,land,50
