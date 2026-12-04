@@ -15,21 +15,23 @@ ROAD = (170, 150, 110)
 WATER = (65, 110, 145)
 BUTTON = (100, 90, 55)
 BUTTON_HOVER = (130, 115, 70)
+BUTTON_DISABLED = (65, 65, 60)
+GRAY = (150, 150, 140)
+GREEN = (140, 210, 130)
 
 # 拠点の仮座標
 CASTLE_POSITIONS = {
-    "omi_001": (160, 220),  # 朽木谷
-    "omi_002": (600, 100),  # 小谷城
-    "omi_003": (610, 260),  # 佐和山城
-    "omi_004": (500, 440),  # 観音寺城
-    "omi_005": (650, 580),  # 鎌掛城
-    "omi_006": (150, 520),  # 坂本
+    "omi_001": (160, 220),
+    "omi_002": (600, 100),
+    "omi_003": (610, 260),
+    "omi_004": (500, 440),
+    "omi_005": (650, 580),
+    "omi_006": (150, 520),
 }
 
 
 def run_game(state):
 
-    # ゲーム状態からデータを取得
     castles = state.castles
     routes = state.routes
 
@@ -39,24 +41,67 @@ def run_game(state):
     pygame.display.set_caption("京兆の混沌 Alpha")
     clock = pygame.time.Clock()
 
-    # Windowsの日本語フォント
     font_path = pygame.font.match_font(
         ["meiryo", "yugothic", "msgothic"]
     )
 
     font = pygame.font.Font(font_path, 20)
+    small_font = pygame.font.Font(font_path, 16)
     title_font = pygame.font.Font(font_path, 28)
 
-    # ターン進行ボタン
+    # ボタンの配置
+    agriculture_button = pygame.Rect(800, 435, 135, 45)
+    commerce_button = pygame.Rect(945, 435, 135, 45)
     next_turn_button = pygame.Rect(800, 640, 280, 50)
 
     selected = None
     running = True
 
-    def draw_text(text, x, y, color=WHITE, large=False):
-        current_font = title_font if large else font
+    def draw_text(text, x, y, color=WHITE,
+                  large=False, small=False):
+
+        if large:
+            current_font = title_font
+        elif small:
+            current_font = small_font
+        else:
+            current_font = font
+
         surface = current_font.render(text, True, color)
         screen.blit(surface, (x, y))
+
+    def draw_button(rect, text, enabled=True):
+
+        if not enabled:
+            color = BUTTON_DISABLED
+            text_color = GRAY
+
+        elif rect.collidepoint(pygame.mouse.get_pos()):
+            color = BUTTON_HOVER
+            text_color = GOLD
+
+        else:
+            color = BUTTON
+            text_color = GOLD
+
+        pygame.draw.rect(
+            screen, color, rect, border_radius=5
+        )
+
+        pygame.draw.rect(
+            screen,
+            text_color,
+            rect,
+            width=1,
+            border_radius=5
+        )
+
+        surface = font.render(text, True, text_color)
+
+        screen.blit(
+            surface,
+            surface.get_rect(center=rect.center)
+        )
 
     while running:
 
@@ -74,18 +119,37 @@ def run_game(state):
 
                 if event.button == 1:
 
-                    # ターン進行ボタンの判定
+                    # ターン進行
                     if next_turn_button.collidepoint(event.pos):
                         state.advance_turn()
                         continue
 
-                    # 拠点選択の判定
+                    # 農業開発
+                    if agriculture_button.collidepoint(event.pos):
+
+                        if selected is not None:
+                            state.order_development(
+                                selected, "agriculture"
+                            )
+
+                        continue
+
+                    # 商業開発
+                    if commerce_button.collidepoint(event.pos):
+
+                        if selected is not None:
+                            state.order_development(
+                                selected, "commerce"
+                            )
+
+                        continue
+
+                    # 拠点選択
                     mouse_pos = pygame.Vector2(event.pos)
 
                     for castle_id, pos in CASTLE_POSITIONS.items():
-                        distance = mouse_pos.distance_to(pos)
 
-                        if distance <= 22:
+                        if mouse_pos.distance_to(pos) <= 22:
                             selected = castle_id
                             break
 
@@ -98,7 +162,6 @@ def run_game(state):
 
         screen.fill(BACKGROUND)
 
-        # 琵琶湖（仮の形状）
         lake_points = [
             (350, 120),
             (420, 130),
@@ -124,7 +187,6 @@ def run_game(state):
             start = CASTLE_POSITIONS[route["from_castle_id"]]
             end = CASTLE_POSITIONS[route["to_castle_id"]]
 
-            # 琵琶湖を迂回する仮の陸路
             pair = {
                 route["from_castle_id"],
                 route["to_castle_id"]
@@ -166,11 +228,15 @@ def run_game(state):
             )
 
             draw_text(
-                castle["name"],
-                x - 35,
-                y + 23,
-                color
+                castle["name"], x - 35, y + 23, color
             )
+
+            # 内政命令が予約されている拠点
+            if castle_id in state.pending_development:
+
+                pygame.draw.circle(
+                    screen, GREEN, (x + 18, y - 18), 6
+                )
 
         # ========================================
         # 右側の情報パネル
@@ -181,30 +247,128 @@ def run_game(state):
         )
 
         draw_text("京兆の混沌", 800, 25, GOLD, True)
-
-        # 現在の年月をゲーム状態から取得
         draw_text(state.get_date(), 800, 70)
-
         draw_text("堺と桂川", 800, 100)
 
         pygame.draw.line(
             screen, ROAD, (800, 140), (1080, 140), 2
         )
 
-        # 選択中の拠点情報
         if selected is not None:
 
             castle = castles[selected]
 
+            agriculture_limit = state.get_development_limit(
+                selected, "agriculture"
+            )
+
+            commerce_limit = state.get_development_limit(
+                selected, "commerce"
+            )
+
             draw_text(castle["name"], 800, 165, GOLD, True)
             draw_text(f"所属国：{castle['province']}", 800, 215)
-            draw_text(f"農業：{castle['agriculture']}", 800, 260)
-            draw_text(f"商業：{castle['commerce']}", 800, 300)
+
+            draw_text(
+                f"農業：{castle['agriculture']} / {agriculture_limit}",
+                800, 260
+            )
+
+            draw_text(
+                f"商業：{castle['commerce']} / {commerce_limit}",
+                800, 300
+            )
+
             draw_text(f"兵数：{castle['troops']}", 800, 340)
             draw_text(f"耐久：{castle['durability']}", 800, 380)
 
         else:
+
             draw_text("拠点を選択してください", 800, 180)
+
+        # ========================================
+        # 内政パネル
+        # ========================================
+
+        pygame.draw.line(
+            screen, ROAD, (800, 415), (1080, 415), 2
+        )
+
+        agriculture_enabled = (
+            selected is not None
+            and state.can_develop(selected, "agriculture")
+        )
+
+        commerce_enabled = (
+            selected is not None
+            and state.can_develop(selected, "commerce")
+        )
+
+        draw_button(
+            agriculture_button,
+            "農業開発",
+            agriculture_enabled
+        )
+
+        draw_button(
+            commerce_button,
+            "商業開発",
+            commerce_enabled
+        )
+
+        if selected is not None:
+
+            agriculture_amount = min(
+                state.get_development_amount(
+                    selected, "agriculture"
+                ),
+                agriculture_limit - castle["agriculture"]
+            )
+
+            commerce_amount = min(
+                state.get_development_amount(
+                    selected, "commerce"
+                ),
+                commerce_limit - castle["commerce"]
+            )
+
+            draw_text(
+                f"開発量：+{agriculture_amount}",
+                800, 490, GRAY, small=True
+            )
+
+            draw_text(
+                f"開発量：+{commerce_amount}",
+                945, 490, GRAY, small=True
+            )
+
+            pending = state.pending_development.get(selected)
+
+            if pending == "agriculture":
+
+                draw_text(
+                    "農業開発を予約済み",
+                    800, 530, GREEN
+                )
+
+            elif pending == "commerce":
+
+                draw_text(
+                    "商業開発を予約済み",
+                    800, 530, GREEN
+                )
+
+            else:
+
+                draw_text(
+                    "内政命令：なし",
+                    800, 530, GRAY
+                )
+
+        draw_text(
+            f"予約拠点数：{len(state.pending_development)}",
+            800, 560, WHITE, small=True
+        )
 
         # ========================================
         # ターン進行パネル
@@ -216,47 +380,19 @@ def run_game(state):
 
         draw_text(f"現在のターン：{state.turn}", 800, 605)
 
-        # マウスがボタン上にある場合は色を変更
-        if next_turn_button.collidepoint(pygame.mouse.get_pos()):
-            button_color = BUTTON_HOVER
-        else:
-            button_color = BUTTON
-
-        # ボタンの背景
-        pygame.draw.rect(
-            screen,
-            button_color,
+        draw_button(
             next_turn_button,
-            border_radius=5
+            "ターン進行"
         )
-
-        # ボタンの枠線
-        pygame.draw.rect(
-            screen,
-            GOLD,
-            next_turn_button,
-            width=1,
-            border_radius=5
-        )
-
-        # ボタンの文字
-        button_text = font.render("ターン進行", True, GOLD)
-
-        button_text_rect = button_text.get_rect(
-            center=next_turn_button.center
-        )
-
-        screen.blit(button_text, button_text_rect)
 
         draw_text("1ターン＝1か月", 800, 705)
 
-        # バージョン表示
-        draw_text("近江プロトタイプ Ver.0.2", 20, 710)
+        draw_text(
+            "近江プロトタイプ Ver.0.3",
+            20, 710
+        )
 
-        # ========================================
         # 画面更新
-        # ========================================
-
         pygame.display.flip()
         clock.tick(FPS)
 
