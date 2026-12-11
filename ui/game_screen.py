@@ -1,4 +1,3 @@
-
 import pygame
 
 # ウィンドウ設定
@@ -54,6 +53,19 @@ def run_game(state):
     commerce_button = pygame.Rect(945, 435, 135, 45)
     next_turn_button = pygame.Rect(800, 640, 280, 50)
 
+    # 地図側では左下に配置し、既存の情報パネルと重ねない
+    character_button = pygame.Rect(520, 680, 240, 45)
+    back_button = pygame.Rect(850, 20, 220, 45)
+    character_ids = list(state.characters)
+    skill_labels = [("melee", "近戦"), ("ranged", "遠戦"),
+                    ("civil", "民政"), ("control", "掌握"),
+                    ("military", "軍略"), ("diplomacy", "政略")]
+    character_rows = {
+        cid: pygame.Rect(30, 120 + i * 42, 1040, 40)
+        for i, cid in enumerate(character_ids)
+    }
+    showing_characters = False
+    selected_character = None
     selected = None
     running = True
 
@@ -103,6 +115,32 @@ def run_game(state):
             surface.get_rect(center=rect.center)
         )
 
+    def draw_characters():
+        screen.fill(BACKGROUND)
+        draw_text("武将一覧 ― 近江", 30, 20, GOLD, large=True)
+        draw_text(state.get_date(), 30, 60)
+        draw_button(back_button, "地図に戻る")
+        draw_text("武将名", 45, 90, GOLD)
+        for i, (_, label) in enumerate(skill_labels):
+            draw_text(label, 300 + i * 120, 90, GOLD)
+        for cid, rect in character_rows.items():
+            character = state.characters[cid]
+            pygame.draw.rect(screen, BUTTON if cid == selected_character else PANEL, rect)
+            draw_text(character["name"], 45, rect.y + 7)
+            for i, (key, _) in enumerate(skill_labels):
+                draw_text(f"Lv.{character[key]}", 300 + i * 120, rect.y + 7)
+        if selected_character is not None:
+            character = state.characters[selected_character]
+            draw_text(character["name"] + " の経験値", 30, 520, GOLD, large=True)
+            for i, (key, label) in enumerate(skill_labels):
+                level = character[key]
+                exp = state.character_exp[selected_character][key]
+                detail = "MAX" if level >= state.MAX_SKILL_LEVEL else f"{exp} / {state.get_required_exp(level)} EXP"
+                draw_text(f"{label}  Lv.{level}  {detail}", 45 + (i % 3) * 350, 575 + (i // 3) * 45)
+        else:
+            draw_text("武将を選択すると経験値を表示します", 30, 540)
+        draw_text(f"武将数：{len(character_ids)}", 30, 710, small=True)
+
     while running:
 
         # ========================================
@@ -118,6 +156,20 @@ def run_game(state):
             elif event.type == pygame.MOUSEBUTTONDOWN:
 
                 if event.button == 1:
+
+                    if showing_characters:
+                        if back_button.collidepoint(event.pos):
+                            showing_characters = False
+                        else:
+                            for cid, rect in character_rows.items():
+                                if rect.collidepoint(event.pos):
+                                    selected_character = cid
+                                    break
+                        continue
+
+                    if character_button.collidepoint(event.pos):
+                        showing_characters = True
+                        continue
 
                     # ターン進行
                     if next_turn_button.collidepoint(event.pos):
@@ -159,6 +211,12 @@ def run_game(state):
         # ========================================
         # 地図の描画
         # ========================================
+
+        if showing_characters:
+            draw_characters()
+            pygame.display.flip()
+            clock.tick(FPS)
+            continue
 
         screen.fill(BACKGROUND)
 
@@ -387,8 +445,10 @@ def run_game(state):
 
         draw_text("1ターン＝1か月", 800, 705)
 
+        draw_button(character_button, "武将一覧")
+
         draw_text(
-            "近江プロトタイプ Ver.0.3",
+            "近江プロトタイプ Ver.0.4",
             20, 710
         )
 
@@ -397,3 +457,4 @@ def run_game(state):
         clock.tick(FPS)
 
     pygame.quit()
+

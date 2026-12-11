@@ -1,5 +1,6 @@
 
 from copy import deepcopy
+from engine.data_loader import SKILL_KEYS
 
 
 class GameState:
@@ -8,7 +9,11 @@ class GameState:
     DEVELOPMENT_RATE = 2
     DEVELOPMENT_LIMIT = 125
 
-    def __init__(self, castles, routes):
+    # 武将育成バランス設定（暫定）
+    MAX_SKILL_LEVEL = 50
+    EXP_RATE = 20
+
+    def __init__(self, castles, routes, characters=None):
 
         self.year = 1527
         self.month = 1
@@ -19,11 +24,86 @@ class GameState:
         self.castles = deepcopy(castles)
         self.routes = deepcopy(routes)
 
+        # 武将データ
+        if characters is None:
+            characters = {}
+
+        self.initial_characters = deepcopy(characters)
+        self.characters = deepcopy(characters)
+
+        # 武将別・熟練度別の経験値
+        self.character_exp = {
+            character_id: {
+                skill: 0 for skill in SKILL_KEYS
+            }
+            for character_id in self.characters
+        }
+
         # 予約された内政命令
         self.pending_development = {}
 
     def get_date(self):
         return f"{self.year}年{self.month}月"
+
+    # ==============================
+    # 武将育成システム
+    # ==============================
+
+    def get_required_exp(self, level):
+
+        return level * self.EXP_RATE
+
+    def add_experience(self, character_id, skill, amount):
+
+        # 不正な入力を拒否
+        if character_id not in self.characters:
+            return False
+
+        if skill not in SKILL_KEYS:
+            return False
+
+        if type(amount) is not int or amount <= 0:
+            return False
+
+        character = self.characters[character_id]
+
+        if character[skill] >= self.MAX_SKILL_LEVEL:
+            return False
+
+        self.character_exp[character_id][skill] += amount
+
+        print(
+            f"[EXP] {character['name']} "
+            f"{skill} +{amount}"
+        )
+
+        # 必要経験値を満たす限りレベルアップ
+        while character[skill] < self.MAX_SKILL_LEVEL:
+
+            level = character[skill]
+            required = self.get_required_exp(level)
+
+            if self.character_exp[character_id][skill] < required:
+                break
+
+            self.character_exp[character_id][skill] -= required
+
+            character[skill] += 1
+
+            print(
+                f"[LEVEL UP] {character['name']} "
+                f"{skill}: Lv.{level} → Lv.{character[skill]}"
+            )
+
+        # 最大レベル到達時は経験値をリセット
+        if character[skill] >= self.MAX_SKILL_LEVEL:
+            self.character_exp[character_id][skill] = 0
+
+        return True
+
+    # ==============================
+    # 内政システム
+    # ==============================
 
     def get_development_limit(self, castle_id, field):
 
