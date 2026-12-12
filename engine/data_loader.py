@@ -4,6 +4,9 @@ from pathlib import Path
 
 DATA_DIR = Path(__file__).resolve().parent.parent / "data"
 
+MIN_SKILL_LEVEL = 1
+MAX_SKILL_LEVEL = 50
+
 SKILL_KEYS = [
     "melee",
     "ranged",
@@ -11,6 +14,12 @@ SKILL_KEYS = [
     "control",
     "military",
     "diplomacy",
+]
+
+CHARACTER_COLUMNS = [
+    "character_id",
+    "name",
+    *SKILL_KEYS,
 ]
 
 
@@ -49,29 +58,81 @@ def load_characters():
     with open(DATA_DIR / "characters.csv",
               encoding="utf-8-sig", newline="") as f:
 
-        for row in csv.DictReader(f):
+        reader = csv.DictReader(f)
 
-            character_id = row["character_id"]
+        # 必須列の確認
+        columns = reader.fieldnames or []
 
-            if not character_id.strip():
-                raise ValueError("武将IDが空です")
+        missing = [
+            key for key in CHARACTER_COLUMNS
+            if key not in columns
+        ]
 
-            if not row["name"].strip():
-                raise ValueError("武将名が空です")
+        if missing:
+            raise ValueError(
+                f"武将CSVの必須列が不足しています: {missing}"
+            )
+
+        # 列名の重複を拒否
+        if len(columns) != len(set(columns)):
+            raise ValueError("武将CSVの列名が重複しています")
+
+        for row in reader:
+
+            line = reader.line_num
+
+            # 列数の不一致を拒否
+            if None in row or any(
+                value is None for value in row.values()
+            ):
+                raise ValueError(
+                    f"武将CSVの列数が不正です: {line}行目"
+                )
+
+            character_id = row["character_id"].strip()
+            name = row["name"].strip()
+
+            if not character_id:
+                raise ValueError(
+                    f"武将IDが空です: {line}行目"
+                )
+
+            if not name:
+                raise ValueError(
+                    f"武将名が空です: {line}行目"
+                )
 
             if character_id in characters:
                 raise ValueError(
                     f"武将IDが重複しています: {character_id}"
                 )
 
-            for key in SKILL_KEYS:
-                row[key] = int(row[key])
+            row["character_id"] = character_id
+            row["name"] = name
 
-                if row[key] < 1:
+            # 熟練度の検証
+            for key in SKILL_KEYS:
+
+                try:
+                    level = int(row[key])
+
+                except (ValueError, TypeError) as e:
                     raise ValueError(
-                        f"不正な熟練度: {character_id}, {key}"
+                        f"熟練度が整数ではありません: "
+                        f"{character_id}, {key}"
+                    ) from e
+
+                if not MIN_SKILL_LEVEL <= level <= MAX_SKILL_LEVEL:
+                    raise ValueError(
+                        f"熟練度が範囲外です: "
+                        f"{character_id}, {key}, {level}"
                     )
 
+                row[key] = level
+
             characters[character_id] = row
+
+    if not characters:
+        raise ValueError("武将データが存在しません")
 
     return characters
