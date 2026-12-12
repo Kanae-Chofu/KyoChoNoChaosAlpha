@@ -121,22 +121,29 @@ def run_game(state):
         draw_text(state.get_date(), 30, 60)
         draw_button(back_button, "地図に戻る")
         draw_text("武将名", 45, 90, GOLD)
+        draw_text("所在拠点", 205, 90, GOLD)
         for i, (_, label) in enumerate(skill_labels):
-            draw_text(label, 300 + i * 120, 90, GOLD)
+            draw_text(label, 365 + i * 115, 90, GOLD)
         for cid, rect in character_rows.items():
             character = state.characters[cid]
             pygame.draw.rect(screen, BUTTON if cid == selected_character else PANEL, rect)
             draw_text(character["name"], 45, rect.y + 7)
+            castle_id = state.get_character_castle(cid)
+            castle_name = castles.get(castle_id, {}).get("name", "不明")
+            draw_text(castle_name, 205, rect.y + 7)
             for i, (key, _) in enumerate(skill_labels):
-                draw_text(f"Lv.{character[key]}", 300 + i * 120, rect.y + 7)
+                draw_text(f"Lv.{character[key]}", 365 + i * 115, rect.y + 7)
         if selected_character is not None:
             character = state.characters[selected_character]
             draw_text(character["name"] + " の経験値", 30, 520, GOLD, large=True)
+            castle_id = state.get_character_castle(selected_character)
+            castle_name = castles.get(castle_id, {}).get("name", "不明")
+            draw_text(f"所在拠点：{castle_name}", 30, 552, small=True)
             for i, (key, label) in enumerate(skill_labels):
                 level = character[key]
                 exp = state.character_exp[selected_character][key]
                 detail = "MAX" if level >= state.MAX_SKILL_LEVEL else f"{exp} / {state.get_required_exp(level)} EXP"
-                draw_text(f"{label}  Lv.{level}  {detail}", 45 + (i % 3) * 350, 575 + (i // 3) * 45)
+                draw_text(f"{label}  Lv.{level}  {detail}", 45 + (i % 3) * 350, 585 + (i // 3) * 45)
         else:
             draw_text("武将を選択すると経験値を表示します", 30, 540)
         draw_text(f"武将数：{len(character_ids)}", 30, 710, small=True)
@@ -325,20 +332,34 @@ def run_game(state):
             )
 
             draw_text(castle["name"], 800, 165, GOLD, True)
-            draw_text(f"所属国：{castle['province']}", 800, 215)
+            draw_text(f"所属国：{castle['province']}", 800, 200)
 
             draw_text(
                 f"農業：{castle['agriculture']} / {agriculture_limit}",
-                800, 260
+                800, 230
             )
 
             draw_text(
                 f"商業：{castle['commerce']} / {commerce_limit}",
-                800, 300
+                800, 260
             )
 
-            draw_text(f"兵数：{castle['troops']}", 800, 340)
-            draw_text(f"耐久：{castle['durability']}", 800, 380)
+            draw_text(f"兵数：{castle['troops']}", 800, 290)
+            draw_text(f"耐久：{castle['durability']}", 800, 320)
+
+            residents = state.get_characters_at_castle(selected)
+            draw_text(f"所在武将：{len(residents)}名", 800, 350, GOLD, small=True)
+            if not residents:
+                draw_text("武将なし", 800, 375, GRAY, small=True)
+            else:
+                # 2列×2行。現在の初期配置は最大3名。
+                for i, cid in enumerate(residents[:4] if len(residents) <= 4 else residents[:2]):
+                    draw_text(state.characters[cid]["name"],
+                              800 + (i % 2) * 140,
+                              373 + (i // 2) * 19, small=True)
+                if len(residents) > 4:
+                    draw_text(f"ほか{len(residents) - 2}名（武将一覧参照）",
+                              800, 392, GRAY, small=True)
 
         else:
 
@@ -448,7 +469,7 @@ def run_game(state):
         draw_button(character_button, "武将一覧")
 
         draw_text(
-            "近江プロトタイプ Ver.0.4",
+            "近江プロトタイプ Ver.0.5 開発中",
             20, 710
         )
 
@@ -457,4 +478,3 @@ def run_game(state):
         clock.tick(FPS)
 
     pygame.quit()
-

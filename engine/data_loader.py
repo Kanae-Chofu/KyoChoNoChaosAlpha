@@ -1,4 +1,3 @@
-
 import csv
 from pathlib import Path
 
@@ -19,6 +18,7 @@ SKILL_KEYS = [
 CHARACTER_COLUMNS = [
     "character_id",
     "name",
+    "castle_id",
     *SKILL_KEYS,
 ]
 
@@ -55,6 +55,9 @@ def load_routes():
 def load_characters():
     characters = {}
 
+    # 存在する拠点IDを取得
+    castles = load_castles()
+
     with open(DATA_DIR / "characters.csv",
               encoding="utf-8-sig", newline="") as f:
 
@@ -75,7 +78,9 @@ def load_characters():
 
         # 列名の重複を拒否
         if len(columns) != len(set(columns)):
-            raise ValueError("武将CSVの列名が重複しています")
+            raise ValueError(
+                "武将CSVの列名が重複しています"
+            )
 
         for row in reader:
 
@@ -91,6 +96,7 @@ def load_characters():
 
             character_id = row["character_id"].strip()
             name = row["name"].strip()
+            castle_id = row["castle_id"].strip()
 
             if not character_id:
                 raise ValueError(
@@ -107,8 +113,21 @@ def load_characters():
                     f"武将IDが重複しています: {character_id}"
                 )
 
+            # 所在拠点IDの検証
+            if not castle_id:
+                raise ValueError(
+                    f"所在拠点IDが空です: {line}行目"
+                )
+
+            if castle_id not in castles:
+                raise ValueError(
+                    f"所在拠点が存在しません: "
+                    f"{character_id}, {castle_id}"
+                )
+
             row["character_id"] = character_id
             row["name"] = name
+            row["castle_id"] = castle_id
 
             # 熟練度の検証
             for key in SKILL_KEYS:
@@ -133,6 +152,8 @@ def load_characters():
             characters[character_id] = row
 
     if not characters:
-        raise ValueError("武将データが存在しません")
+        raise ValueError(
+            "武将データが存在しません"
+        )
 
     return characters
