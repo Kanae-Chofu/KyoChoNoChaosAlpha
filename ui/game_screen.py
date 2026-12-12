@@ -67,6 +67,8 @@ def run_game(state):
     showing_characters = False
     selected_character = None
     selected = None
+    selected_actor = None
+    resident_page = 0
     running = True
 
     def draw_text(text, x, y, color=WHITE,
@@ -115,6 +117,16 @@ def run_game(state):
             surface.get_rect(center=rect.center)
         )
 
+    def resident_rows():
+        residents = state.get_characters_at_castle(selected)
+        return {
+            cid: pygame.Rect(800 + (i % 2) * 140,
+                             373 + (i // 2) * 19, 136, 19)
+            for i, cid in enumerate(residents[resident_page * 4:resident_page * 4 + 4])
+        }
+
+    page_button = pygame.Rect(1010, 346, 70, 24)
+
     def draw_characters():
         screen.fill(BACKGROUND)
         draw_text("武将一覧 ― 近江", 30, 20, GOLD, large=True)
@@ -123,7 +135,8 @@ def run_game(state):
         draw_text("武将名", 45, 90, GOLD)
         draw_text("所在拠点", 205, 90, GOLD)
         for i, (_, label) in enumerate(skill_labels):
-            draw_text(label, 365 + i * 115, 90, GOLD)
+            draw_text(label, 365 + i * 95, 90, GOLD)
+        draw_text("行動状態", 950, 90, GOLD)
         for cid, rect in character_rows.items():
             character = state.characters[cid]
             pygame.draw.rect(screen, BUTTON if cid == selected_character else PANEL, rect)
@@ -132,7 +145,9 @@ def run_game(state):
             castle_name = castles.get(castle_id, {}).get("name", "不明")
             draw_text(castle_name, 205, rect.y + 7)
             for i, (key, _) in enumerate(skill_labels):
-                draw_text(f"Lv.{character[key]}", 365 + i * 115, rect.y + 7)
+                draw_text(f"Lv.{character[key]}", 365 + i * 95, rect.y + 7)
+            available = state.can_character_act(cid)
+            draw_text("行動可能" if available else "行動済", 950, rect.y + 7, GREEN if available else GRAY, small=True)
         if selected_character is not None:
             character = state.characters[selected_character]
             draw_text(character["name"] + " の経験値", 30, 520, GOLD, large=True)
@@ -181,14 +196,29 @@ def run_game(state):
                     # ターン進行
                     if next_turn_button.collidepoint(event.pos):
                         state.advance_turn()
+                        selected_actor = None
+                        resident_page = 0
+                        continue
+
+                    # 所在武将のページ切替・担当者選択
+                    residents = state.get_characters_at_castle(selected)
+                    if len(residents) > 4 and page_button.collidepoint(event.pos):
+                        resident_page = (resident_page + 1) % ((len(residents) + 3) // 4)
+                        continue
+                    clicked_actor = next((cid for cid, rect in resident_rows().items()
+                                          if rect.collidepoint(event.pos)), None)
+                    if clicked_actor is not None:
+                        if (selected not in state.pending_development
+                                and state.can_character_act(clicked_actor)):
+                            selected_actor = clicked_actor
                         continue
 
                     # 農業開発
                     if agriculture_button.collidepoint(event.pos):
 
-                        if selected is not None:
+                        if state.can_develop(selected, "agriculture", selected_actor):
                             state.order_development(
-                                selected, "agriculture"
+                                selected, "agriculture", selected_actor
                             )
 
                         continue
@@ -196,9 +226,9 @@ def run_game(state):
                     # 商業開発
                     if commerce_button.collidepoint(event.pos):
 
-                        if selected is not None:
+                        if state.can_develop(selected, "commerce", selected_actor):
                             state.order_development(
-                                selected, "commerce"
+                                selected, "commerce", selected_actor
                             )
 
                         continue
@@ -209,6 +239,9 @@ def run_game(state):
                     for castle_id, pos in CASTLE_POSITIONS.items():
 
                         if mouse_pos.distance_to(pos) <= 22:
+                            if selected != castle_id:
+                                selected_actor = None
+                                resident_page = 0
                             selected = castle_id
                             break
 
@@ -352,14 +385,21 @@ def run_game(state):
             if not residents:
                 draw_text("武将なし", 800, 375, GRAY, small=True)
             else:
-                # 2列×2行。現在の初期配置は最大3名。
-                for i, cid in enumerate(residents[:4] if len(residents) <= 4 else residents[:2]):
-                    draw_text(state.characters[cid]["name"],
-                              800 + (i % 2) * 140,
-                              373 + (i // 2) * 19, small=True)
+                for cid, rect in resident_rows().items():
+                    pending_order = state.pending_development.get(selected)
+                    active_actor = pending_order["character_id"] if pending_order else selected_actor
+                    active = cid == active_actor
+                    available = state.can_character_act(cid)
+                    pygame.draw.rect(screen, BUTTON if active and available else BACKGROUND, rect, border_radius=3)
+                    color = GRAY if not available else (GOLD if active else WHITE)
+                    name = state.characters[cid]["name"]
+                    draw_text(name, rect.x + 3, rect.y, color, small=True)
+                    if not available:
+                        draw_text("済", rect.right - 19, rect.y, GRAY, small=True)
                 if len(residents) > 4:
-                    draw_text(f"ほか{len(residents) - 2}名（武将一覧参照）",
-                              800, 392, GRAY, small=True)
+                    pygame.draw.rect(screen, BUTTON, page_button, border_radius=3)
+                    draw_text(f"次 {resident_page + 1}/{(len(residents) + 3) // 4}",
+                              1013, 348, GOLD, small=True)
 
         else:
 
@@ -375,12 +415,12 @@ def run_game(state):
 
         agriculture_enabled = (
             selected is not None
-            and state.can_develop(selected, "agriculture")
+            and state.can_develop(selected, "agriculture", selected_actor)
         )
 
         commerce_enabled = (
             selected is not None
-            and state.can_develop(selected, "commerce")
+            and state.can_develop(selected, "commerce", selected_actor)
         )
 
         draw_button(
@@ -423,26 +463,19 @@ def run_game(state):
 
             pending = state.pending_development.get(selected)
 
-            if pending == "agriculture":
-
-                draw_text(
-                    "農業開発を予約済み",
-                    800, 530, GREEN
-                )
-
-            elif pending == "commerce":
-
-                draw_text(
-                    "商業開発を予約済み",
-                    800, 530, GREEN
-                )
-
+            if pending is not None:
+                field_name = {"agriculture": "農業", "commerce": "商業"}[pending["field"]]
+                actor_name = state.characters[pending["character_id"]]["name"]
+                draw_text(f"{field_name}開発を予約済み", 800, 512, GREEN, small=True)
+                draw_text(f"担当：{actor_name}", 800, 535, GREEN, small=True)
+            elif selected_actor is not None:
+                draw_text(f"担当：{state.characters[selected_actor]['name']}",
+                          800, 530, GOLD, small=True)
             else:
-
-                draw_text(
-                    "内政命令：なし",
-                    800, 530, GRAY
-                )
+                message = ("武将不在：内政不可" if not residents else
+                           "行動可能な武将がいません" if not any(state.can_character_act(cid) for cid in residents) else
+                           "担当武将を選択してください")
+                draw_text(message, 800, 530, GRAY, small=True)
 
         draw_text(
             f"予約拠点数：{len(state.pending_development)}",

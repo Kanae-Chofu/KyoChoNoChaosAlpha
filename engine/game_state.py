@@ -1,4 +1,3 @@
-
 from copy import deepcopy
 from engine.data_loader import SKILL_KEYS, MAX_SKILL_LEVEL as SKILL_LEVEL_CAP
 
@@ -11,6 +10,8 @@ class GameState:
     # 武将育成バランス設定（暫定）
     MAX_SKILL_LEVEL = SKILL_LEVEL_CAP
     EXP_RATE = 20
+    DEVELOPMENT_EXP = 20
+    DEVELOPMENT_SKILLS = {"agriculture": "control", "commerce": "civil"}
 
     def __init__(self, castles, routes, characters=None):
         self.year = 1527
@@ -35,6 +36,7 @@ class GameState:
         }
 
         self.pending_development = {}
+        self.acted_characters = set()
 
     def get_date(self):
         return f"{self.year}年{self.month}月"
@@ -73,6 +75,10 @@ class GameState:
     # ========================================
     # 武将育成システム
     # ========================================
+
+    def can_character_act(self, character_id):
+        return (character_id in self.characters
+                and character_id not in self.acted_characters)
 
     def get_required_exp(self, level):
         return level * self.EXP_RATE
@@ -136,7 +142,7 @@ class GameState:
             initial_value * self.DEVELOPMENT_RATE // 100
         )
 
-    def can_develop(self, castle_id, field):
+    def can_develop(self, castle_id, field, character_id=None):
         if castle_id not in self.castles:
             return False
 
@@ -146,16 +152,27 @@ class GameState:
         if castle_id in self.pending_development:
             return False
 
+        if not self.can_character_act(character_id):
+            return False
+
+        if self.get_character_castle(character_id) != castle_id:
+            return False
+
         current = self.castles[castle_id][field]
         limit = self.get_development_limit(castle_id, field)
 
         return current < limit
 
-    def order_development(self, castle_id, field):
-        if not self.can_develop(castle_id, field):
+    def order_development(self, castle_id, field, character_id=None):
+        if not self.can_develop(castle_id, field, character_id):
             return False
 
-        self.pending_development[castle_id] = field
+        self.pending_development[castle_id] = {
+            "field": field,
+            "character_id": character_id
+        }
+
+        self.acted_characters.add(character_id)
 
         castle_name = self.castles[castle_id]["name"]
 
@@ -164,12 +181,18 @@ class GameState:
             "commerce": "商業"
         }[field]
 
-        print(f"[ORDER] {castle_name}：{field_name}開発")
+        print(f"[ORDER] {castle_name}：{field_name}開発 "
+              f"担当：{self.characters[character_id]['name']}")
 
         return True
 
     def process_development(self):
-        for castle_id, field in self.pending_development.items():
+        for castle_id, order in self.pending_development.items():
+            field = order["field"]
+            character_id = order["character_id"]
+            if self.get_character_castle(character_id) != castle_id:
+                print(f"[CANCEL] {castle_id}：担当武将不在")
+                continue
 
             castle = self.castles[castle_id]
             old_value = castle[field]
@@ -184,6 +207,9 @@ class GameState:
 
             new_value = min(old_value + amount, limit)
 
+            if new_value <= old_value:
+                continue
+
             castle[field] = new_value
 
             field_name = {
@@ -194,6 +220,10 @@ class GameState:
             print(
                 f"[DEVELOPMENT] {castle['name']} "
                 f"{field_name}：{old_value} → {new_value}"
+            )
+
+            self.add_experience(
+                character_id, self.DEVELOPMENT_SKILLS[field], self.DEVELOPMENT_EXP
             )
 
         self.pending_development.clear()
@@ -216,3 +246,4 @@ class GameState:
         )
 
         self.process_development()
+        self.acted_characters.clear()

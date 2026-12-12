@@ -1,10 +1,9 @@
-
 import unittest
 from copy import deepcopy
 from contextlib import redirect_stdout
 from io import StringIO
 
-from engine.data_loader import load_castles, load_routes
+from engine.data_loader import load_castles, load_routes, load_characters
 from engine.game_state import GameState
 
 
@@ -14,7 +13,7 @@ class TestRegression(unittest.TestCase):
         # テストごとに新しいゲーム状態を作成
         self.castles = load_castles()
         self.routes = load_routes()
-        self.state = GameState(self.castles, self.routes)
+        self.state = GameState(self.castles, self.routes, load_characters())
 
         # 大量の進行ログを抑制
         self.log = StringIO()
@@ -126,14 +125,14 @@ class TestRegression(unittest.TestCase):
     def test_09_agriculture_order(self):
         """IT-019：農業開発予約"""
         result = self.state.order_development(
-            "omi_004", "agriculture"
+            "omi_004", "agriculture", "char_001"
         )
 
         self.assertTrue(result)
 
         self.assertEqual(
             self.state.pending_development["omi_004"],
-            "agriculture"
+            {"field": "agriculture", "character_id": "char_001"}
         )
 
         self.assertEqual(
@@ -144,7 +143,7 @@ class TestRegression(unittest.TestCase):
     def test_10_agriculture_development(self):
         """IT-020：農業開発の反映"""
         self.state.order_development(
-            "omi_004", "agriculture"
+            "omi_004", "agriculture", "char_001"
         )
 
         self.state.advance_turn()
@@ -159,7 +158,7 @@ class TestRegression(unittest.TestCase):
     def test_11_commerce_development(self):
         """IT-021：商業開発"""
         self.state.order_development(
-            "omi_004", "commerce"
+            "omi_004", "commerce", "char_001"
         )
 
         self.state.advance_turn()
@@ -173,19 +172,19 @@ class TestRegression(unittest.TestCase):
         """IT-022：重複命令の拒否"""
         self.assertTrue(
             self.state.order_development(
-                "omi_004", "agriculture"
+                "omi_004", "agriculture", "char_001"
             )
         )
 
         self.assertFalse(
             self.state.order_development(
-                "omi_004", "agriculture"
+                "omi_004", "agriculture", "char_001"
             )
         )
 
         self.assertFalse(
             self.state.order_development(
-                "omi_004", "commerce"
+                "omi_004", "commerce", "char_001"
             )
         )
 
@@ -197,7 +196,7 @@ class TestRegression(unittest.TestCase):
 
         self.assertTrue(
             self.state.can_develop(
-                "omi_004", "commerce"
+                "omi_004", "commerce", "char_001"
             )
         )
 
@@ -205,13 +204,13 @@ class TestRegression(unittest.TestCase):
         """IT-023：複数拠点の同時開発"""
         self.assertTrue(
             self.state.order_development(
-                "omi_004", "agriculture"
+                "omi_004", "agriculture", "char_001"
             )
         )
 
         self.assertTrue(
             self.state.order_development(
-                "omi_002", "commerce"
+                "omi_002", "commerce", "char_002"
             )
         )
 
@@ -237,7 +236,7 @@ class TestRegression(unittest.TestCase):
 
             self.assertTrue(
                 self.state.order_development(
-                    "omi_004", "agriculture"
+                    "omi_004", "agriculture", "char_001"
                 )
             )
 
@@ -255,7 +254,7 @@ class TestRegression(unittest.TestCase):
 
         self.assertFalse(
             self.state.order_development(
-                "omi_004", "agriculture"
+                "omi_004", "agriculture", "char_001"
             )
         )
 
@@ -265,7 +264,7 @@ class TestRegression(unittest.TestCase):
 
             self.assertTrue(
                 self.state.order_development(
-                    "omi_004", "commerce"
+                    "omi_004", "commerce", "char_001"
                 )
             )
 
@@ -283,7 +282,7 @@ class TestRegression(unittest.TestCase):
 
         self.assertFalse(
             self.state.order_development(
-                "omi_004", "commerce"
+                "omi_004", "commerce", "char_001"
             )
         )
 
@@ -300,17 +299,17 @@ class TestRegression(unittest.TestCase):
     def test_17_new_game_reset(self):
         """IT-017・028：ゲーム状態の再初期化"""
         self.state.order_development(
-            "omi_004", "agriculture"
+            "omi_004", "agriculture", "char_001"
         )
 
         self.state.advance_turn()
 
         self.state.order_development(
-            "omi_004", "commerce"
+            "omi_004", "commerce", "char_001"
         )
 
         new_state = GameState(
-            load_castles(), load_routes()
+            load_castles(), load_routes(), load_characters()
         )
 
         self.assertEqual(new_state.year, 1527)
@@ -337,7 +336,7 @@ class TestRegression(unittest.TestCase):
 
         self.assertFalse(
             self.state.order_development(
-                "invalid_castle", "agriculture"
+                "invalid_castle", "agriculture", "char_001"
             )
         )
 
@@ -345,7 +344,7 @@ class TestRegression(unittest.TestCase):
 
             self.assertFalse(
                 self.state.order_development(
-                    "omi_004", field
+                    "omi_004", field, "char_001"
                 )
             )
 
@@ -358,7 +357,7 @@ class TestRegression(unittest.TestCase):
     def test_19_initial_value_protection(self):
         """IT-030：初期値の保護"""
         self.state.order_development(
-            "omi_004", "agriculture"
+            "omi_004", "agriculture", "char_001"
         )
 
         self.state.advance_turn()
@@ -386,7 +385,7 @@ class TestRegression(unittest.TestCase):
     def test_20_development_log(self):
         """IT-031：内政ログ"""
         self.state.order_development(
-            "omi_004", "agriculture"
+            "omi_004", "agriculture", "char_001"
         )
 
         self.state.advance_turn()
